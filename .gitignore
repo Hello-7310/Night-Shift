@@ -1,0 +1,29 @@
+# Dependencies & build
+node_modules/
+dist/
+coverage/
+
+# Secrets & local env
+.env
+.env.local
+.env.*.local
+store.key
+
+# Ephemeral runtime state (logs in runs/ ARE committed as evidence)
+STOP
+.worktrees/
+crew/state/omega/
+crew/state/*.tmp
+crew/state/*.lock
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+!runs/*.log
+
+# Local target repo contents (keep placeholder README)
+target/*
+!target/README.md
