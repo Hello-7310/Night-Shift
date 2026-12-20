@@ -26,15 +26,15 @@ const TEST_FILE_PATTERNS: readonly RegExp[] = [
 ];
 
 const SONAR_WEAKENING_PATTERNS: readonly RegExp[] = [
-  /\+.*NOSONAR\b/,
-  /\+.*sonar\.exclusions\s*=/i,
-  /\+.*eslint-disable(?!-next-line\s+@typescript-eslint\/consistent-type)/,
-  /\+.*@ts-ignore\b/,
-  /\+.*@ts-nocheck\b/,
-  /\+.*@ts-expect-error\b/,
-  /\+.*it\.skip\(/,
-  /\+.*test\.skip\(/,
-  /\+.*describe\.skip\(/,
+  /\bNOSONAR\b/,
+  /sonar\.exclusions\s?=/i,
+  /eslint-disable(?!-next-line @typescript-eslint\/consistent-type)/,
+  /@ts-ignore\b/,
+  /@ts-nocheck\b/,
+  /@ts-expect-error\b/,
+  /it\.skip\(/,
+  /test\.skip\(/,
+  /describe\.skip\(/,
 ];
 
 export function normalizeRepoPath(filePath: string): string {
@@ -124,7 +124,8 @@ export function evaluateDiffGuardrails(
 
   const addedLines = options.patchText
     .split(/\r?\n/)
-    .filter((line) => line.startsWith("+") && !line.startsWith("+++"));
+    .filter((line) => line.startsWith("+") && !line.startsWith("+++"))
+    .map((line) => line.slice(1));
 
   for (const line of addedLines) {
     for (const pattern of SONAR_WEAKENING_PATTERNS) {

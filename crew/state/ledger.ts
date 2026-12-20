@@ -70,7 +70,19 @@ export function writeJsonAtomic(filePath: string, payload: unknown): void {
   } finally {
     closeSync(fd);
   }
-  renameSync(tmpPath, filePath);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      renameSync(tmpPath, filePath);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (attempt < 4 && (code === "EPERM" || code === "EBUSY" || code === "EACCES")) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15 * (attempt + 1));
+        continue;
+      }
+      throw err;
+    }
+  }
 }
 
 export class LedgerStore {

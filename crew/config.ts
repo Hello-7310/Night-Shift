@@ -80,6 +80,14 @@ function toNumber(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function stripTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") {
+    end -= 1;
+  }
+  return url.slice(0, end);
+}
+
 export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
   cwd: string = process.cwd(),
@@ -91,7 +99,7 @@ export function loadConfig(
     allowedPathPrefixes: parseCsv(env.ALLOWED_PATH_PREFIXES || "src/,lib/,crew/,report/"),
     maxChangedLines: toNumber(env.MAX_CHANGED_LINES, 80),
 
-    sonarHostUrl: (env.SONAR_HOST_URL || "https://sonarcloud.io").replace(/\/+$/, ""),
+    sonarHostUrl: stripTrailingSlashes(env.SONAR_HOST_URL || "https://sonarcloud.io"),
     sonarOrganization: env.SONAR_ORGANIZATION || "",
     sonarProjectKey: env.SONAR_PROJECT_KEY || "",
     sonarToken: env.SONAR_TOKEN || "",

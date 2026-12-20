@@ -44,7 +44,12 @@ export function formatResumeMessage(issueKey: string, state: IssueState): string
 }
 
 export function sanitizeBranchSlug(issueKey: string): string {
-  const cleaned = issueKey.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  const replaced = issueKey.replace(/[^a-zA-Z0-9._-]+/g, "-");
+  let start = 0;
+  let end = replaced.length;
+  while (start < end && replaced[start] === "-") start += 1;
+  while (end > start && replaced[end - 1] === "-") end -= 1;
+  const cleaned = replaced.slice(start, end);
   return cleaned.length > 0 ? cleaned.slice(0, 80) : "issue";
 }
 

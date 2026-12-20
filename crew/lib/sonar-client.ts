@@ -145,6 +145,14 @@ export function parseSonarCliToonOutput(output: string, projectKey: string): Son
   return issues;
 }
 
+function stripTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url[end - 1] === "/") {
+    end -= 1;
+  }
+  return url.slice(0, end);
+}
+
 export class SonarClient {
   private readonly cfg: SonarClientConfig;
   private readonly fetchImpl: typeof fetch;
@@ -152,7 +160,7 @@ export class SonarClient {
   constructor(cfg: SonarClientConfig, fetchImpl: typeof fetch = fetch) {
     this.cfg = {
       ...cfg,
-      hostUrl: cfg.hostUrl.replace(/\/+$/, ""),
+      hostUrl: stripTrailingSlashes(cfg.hostUrl),
     };
     this.fetchImpl = fetchImpl;
   }

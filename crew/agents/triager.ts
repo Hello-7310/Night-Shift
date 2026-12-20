@@ -31,13 +31,31 @@ const RISKY_RULE_PATTERNS: readonly RegExp[] = [
 
 const SAFE_EFFORT_MINUTES_MAX = 20;
 
+function readNumberBeforeUnit(input: string, unit: string): number {
+  const lower = input.toLowerCase();
+  let idx = lower.indexOf(unit);
+  while (idx >= 0) {
+    let end = idx;
+    while (end > 0 && lower.charAt(end - 1) === " ") end -= 1;
+    let start = end;
+    while (start > 0) {
+      const code = lower.charCodeAt(start - 1);
+      if (code < 48 || code > 57) break;
+      start -= 1;
+    }
+    if (start < end) {
+      return Number(lower.slice(start, end));
+    }
+    idx = lower.indexOf(unit, idx + unit.length);
+  }
+  return 0;
+}
+
 export function parseEffortMinutes(effort: string | null): number | null {
   if (!effort) return null;
-  let total = 0;
-  const hours = /(\d+)\s*h/i.exec(effort);
-  const mins = /(\d+)\s*min/i.exec(effort);
-  if (hours) total += Number(hours[1]) * 60;
-  if (mins) total += Number(mins[1]);
+  const hours = readNumberBeforeUnit(effort, "h");
+  const mins = readNumberBeforeUnit(effort, "min");
+  const total = hours * 60 + mins;
   return total > 0 ? total : null;
 }
 
