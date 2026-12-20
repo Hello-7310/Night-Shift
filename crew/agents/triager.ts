@@ -2,7 +2,6 @@ import { isConfigOrCiPath, isPathAllowed, isTestFilePath } from "../lib/guardrai
 import type { NightShiftLogger } from "../lib/logger.js";
 import type { LedgerStore } from "../state/ledger.js";
 import type { LedgerIssue, SonarSeverity } from "../types.js";
-
 const SEVERITY_WEIGHT: Readonly<Record<SonarSeverity, number>> = {
   BLOCKER: 100,
   CRITICAL: 80,
@@ -10,7 +9,6 @@ const SEVERITY_WEIGHT: Readonly<Record<SonarSeverity, number>> = {
   MINOR: 35,
   INFO: 15,
 };
-
 const RISKY_RULE_PATTERNS: readonly RegExp[] = [
   /security/i,
   /crypto/i,
@@ -28,43 +26,23 @@ const RISKY_RULE_PATTERNS: readonly RegExp[] = [
   /S104/, // File has too many lines
   /S1200/, // Too many dependencies / architectural
 ];
-
 const SAFE_EFFORT_MINUTES_MAX = 20;
-
-function readNumberBeforeUnit(input: string, unit: string): number {
-  const lower = input.toLowerCase();
-  let idx = lower.indexOf(unit);
-  while (idx >= 0) {
-    let end = idx;
-    while (end > 0 && lower.charAt(end - 1) === " ") end -= 1;
-    let start = end;
-    while (start > 0) {
-      const code = lower.charCodeAt(start - 1);
-      if (code < 48 || code > 57) break;
-      start -= 1;
-    }
-    if (start < end) {
-      return Number(lower.slice(start, end));
-    }
-    idx = lower.indexOf(unit, idx + unit.length);
-  }
-  return 0;
-}
-
 export function parseEffortMinutes(effort: string | null): number | null {
   if (!effort) return null;
-  const hours = readNumberBeforeUnit(effort, "h");
-  const mins = readNumberBeforeUnit(effort, "min");
-  const total = hours * 60 + mins;
+  let total = 0;
+  const hours = /(\d+)\s*h/i.exec(effort);
+  const mins = /(\d+)\s*min/i.exec(effort);
+Simplify this regular expression to reduce its runtime, as it has super-linear performance due to backtracking.
+
+  if (hours) total += Number(hours[1]) * 60;
+  if (mins) total += Number(mins[1]);
   return total > 0 ? total : null;
 }
-
 export interface TriageDecision {
   accept: boolean;
   score: number;
   reason: string;
 }
-
 export function evaluateIssueSafety(
   issue: LedgerIssue,
   allowedPathPrefixes: readonly string[],
@@ -76,7 +54,6 @@ export function evaluateIssueSafety(
       reason: "Skipped: security hotspots require human security review.",
     };
   }
-
   if (issue.type === "VULNERABILITY") {
     return {
       accept: false,
@@ -84,7 +61,6 @@ export function evaluateIssueSafety(
       reason: "Skipped: vulnerabilities require human security validation.",
     };
   }
-
   if (isConfigOrCiPath(issue.filePath)) {
     return {
       accept: false,
@@ -92,7 +68,6 @@ export function evaluateIssueSafety(
       reason: `Skipped: touches config/CI path (${issue.filePath}).`,
     };
   }
-
   if (isTestFilePath(issue.filePath)) {
     return {
       accept: false,
@@ -100,7 +75,6 @@ export function evaluateIssueSafety(
       reason: `Skipped: test files are excluded from unattended edits (${issue.filePath}).`,
     };
   }
-
   if (!isPathAllowed(issue.filePath, allowedPathPrefixes)) {
     return {
       accept: false,
@@ -108,7 +82,6 @@ export function evaluateIssueSafety(
       reason: `Skipped: path outside allowlist (${allowedPathPrefixes.join(", ")}): ${issue.filePath}`,
     };
   }
-
   for (const pattern of RISKY_RULE_PATTERNS) {
     if (pattern.test(issue.rule) || pattern.test(issue.message)) {
       return {
@@ -118,7 +91,6 @@ export function evaluateIssueSafety(
       };
     }
   }
-
   const effortMinutes = parseEffortMinutes(issue.effort);
   if (effortMinutes !== null && effortMinutes > SAFE_EFFORT_MINUTES_MAX) {
     return {
@@ -127,24 +99,20 @@ export function evaluateIssueSafety(
       reason: `Skipped: estimated effort ${effortMinutes}min exceeds safe local-fix cap (${SAFE_EFFORT_MINUTES_MAX}min).`,
     };
   }
-
   const baseScore = SEVERITY_WEIGHT[issue.severity];
   const typeBonus = issue.type === "BUG" ? 20 : 10;
   const effortBonus = effortMinutes !== null && effortMinutes <= 10 ? 15 : 5;
   const score = baseScore + typeBonus + effortBonus;
-
   return {
     accept: true,
     score,
     reason: `Accepted: safe local ${issue.type.toLowerCase()} fix (${issue.severity}, score=${score}).`,
   };
 }
-
 export interface TriagerResult {
   selected: LedgerIssue[];
   skipped: LedgerIssue[];
 }
-
 export function runTriager(deps: {
   ledger: LedgerStore;
   logger: NightShiftLogger;
@@ -155,10 +123,8 @@ export function runTriager(deps: {
   const candidates = deps.ledger
     .getAllIssues()
     .filter((issue) => issue.state === "DISCOVERED");
-
   const scored: Array<{ issue: LedgerIssue; decision: TriageDecision }> = [];
   const skipped: LedgerIssue[] = [];
-
   for (const issue of candidates) {
     const decision = evaluateIssueSafety(issue, deps.allowedPathPrefixes);
     if (!decision.accept) {
@@ -176,15 +142,12 @@ export function runTriager(deps: {
       scored.push({ issue, decision });
     }
   }
-
   scored.sort((a, b) => b.decision.score - a.decision.score);
-
   const selected: LedgerIssue[] = [];
   const remainingSlots = Math.max(
     0,
     deps.maxIssuesPerNight - deps.ledger.snapshot.budget.issuesSelectedThisNight,
   );
-
   for (let i = 0; i < scored.length; i += 1) {
     const entry = scored[i];
     if (!entry) continue;
@@ -214,12 +177,10 @@ export function runTriager(deps: {
       });
     }
   }
-
   deps.logger.info(
     "TRIAGER",
     `Triaged ${candidates.length} issue(s): ${selected.length} accepted, ${skipped.length} skipped.`,
     { durationMs: Date.now() - startedAt },
   );
-
   return { selected, skipped };
 }
