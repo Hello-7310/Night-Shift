@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, symlinkSync, unlinkSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { DiffStats } from "../types.js";
@@ -50,7 +50,30 @@ export class GitWorktreeManager {
   constructor(repoPath: string, baseBranch: string = "main", worktreesRoot?: string) {
     this.repoPath = resolve(repoPath);
     this.baseBranch = baseBranch;
-    this.worktreesRoot = worktreesRoot ? resolve(worktreesRoot) : join(this.repoPath, "..", ".worktrees");
+    this.worktreesRoot = worktreesRoot ? resolve(worktreesRoot) : resolve(process.cwd(), ".worktrees");
+  }
+
+  private linkNodeModulesIfNeeded(worktreePath: string): void {
+    const sourceModules = join(this.repoPath, "node_modules");
+    const targetModules = join(worktreePath, "node_modules");
+    if (!existsSync(sourceModules) || existsSync(targetModules)) return;
+    try {
+      symlinkSync(sourceModules, targetModules, process.platform === "win32" ? "junction" : "dir");
+    } catch {
+      // Optional optimization; verifier can still run tests if repo needs no linking.
+    }
+  }
+
+  private unlinkNodeModulesIfLinked(worktreePath: string): void {
+    const targetModules = join(worktreePath, "node_modules");
+    try {
+      const stat = lstatSync(targetModules);
+      if (stat.isSymbolicLink()) {
+        unlinkSync(targetModules);
+      }
+    } catch {
+      // Not present or not a symlink.
+    }
   }
 
   private async git(args: string[], cwd: string = this.repoPath): Promise<string> {
@@ -100,6 +123,7 @@ export class GitWorktreeManager {
     const worktreePath = join(this.worktreesRoot, slug.replace(/[^a-zA-Z0-9._-]+/g, "-"));
 
     if (existsSync(join(worktreePath, ".git"))) {
+      this.linkNodeModulesIfNeeded(worktreePath);
       return { worktreePath, created: false };
     }
 
@@ -109,6 +133,7 @@ export class GitWorktreeManager {
     } else {
       await this.git(["worktree", "add", "-b", branchName, worktreePath, this.baseBranch]);
     }
+    this.linkNodeModulesIfNeeded(worktreePath);
     return { worktreePath, created: true };
   }
 
@@ -142,6 +167,7 @@ export class GitWorktreeManager {
 
   async removeWorktree(worktreePath: string): Promise<void> {
     if (!existsSync(worktreePath)) return;
+    this.unlinkNodeModulesIfLinked(worktreePath);
     try {
       await this.git(["worktree", "remove", "--force", worktreePath]);
     } catch {

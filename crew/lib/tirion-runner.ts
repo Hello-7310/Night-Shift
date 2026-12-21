@@ -27,6 +27,28 @@ export interface ParsedTirionStream {
   estimatedCostUsd: number;
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function readCostUsd(obj: Record<string, unknown>): number {
+  let maxUsd = 0;
+  if (typeof obj.cost_usd === "number" && Number.isFinite(obj.cost_usd)) {
+    maxUsd = Math.max(maxUsd, obj.cost_usd);
+  }
+  if (typeof obj.estimated_cost_usd === "number" && Number.isFinite(obj.estimated_cost_usd)) {
+    maxUsd = Math.max(maxUsd, obj.estimated_cost_usd);
+  }
+  if (typeof obj.estimated_usd_micros === "number" && Number.isFinite(obj.estimated_usd_micros)) {
+    maxUsd = Math.max(maxUsd, obj.estimated_usd_micros / 1_000_000);
+  }
+  const nestedCost = asRecord(obj.cost);
+  if (nestedCost && typeof nestedCost.estimated_usd_micros === "number" && Number.isFinite(nestedCost.estimated_usd_micros)) {
+    maxUsd = Math.max(maxUsd, nestedCost.estimated_usd_micros / 1_000_000);
+  }
+  return maxUsd;
+}
+
 export function parseTirionJsonlStream(stdout: string): ParsedTirionStream {
   let sessionId: string | null = null;
   let eventsCount = 0;
@@ -39,16 +61,24 @@ export function parseTirionJsonlStream(stdout: string): ParsedTirionStream {
     eventsCount += 1;
     try {
       const event = JSON.parse(trimmed) as Record<string, unknown>;
-      if (typeof event.session_id === "string" && !sessionId) {
-        sessionId = event.session_id;
+      const data = asRecord(event.data);
+
+      if (!sessionId) {
+        if (typeof event.session_id === "string") {
+          sessionId = event.session_id;
+        } else if (data && typeof data.session_id === "string") {
+          sessionId = data.session_id;
+        }
       }
-      if (typeof event.cost_usd === "number" && Number.isFinite(event.cost_usd)) {
-        estimatedCostUsd = Math.max(estimatedCostUsd, event.cost_usd);
+
+      estimatedCostUsd = Math.max(estimatedCostUsd, readCostUsd(event));
+      if (data) {
+        estimatedCostUsd = Math.max(estimatedCostUsd, readCostUsd(data));
       }
-      if (typeof event.estimated_cost_usd === "number" && Number.isFinite(event.estimated_cost_usd)) {
-        estimatedCostUsd = Math.max(estimatedCostUsd, event.estimated_cost_usd);
-      }
-      if (typeof event.text === "string" && event.text.length > 0) {
+
+      if (event.type === "completed" && data && typeof data.text === "string" && data.text.length > 0) {
+        lastMessage = data.text;
+      } else if (typeof event.text === "string" && event.text.length > 0) {
         lastMessage = event.text;
       } else if (typeof event.content === "string" && event.content.length > 0) {
         lastMessage = event.content;

@@ -21,6 +21,26 @@ describe("tirion-runner helpers", () => {
     expect(parsed.estimatedCostUsd).toBeCloseTo(0.012, 4);
   });
 
+  it("parses real Tirion v0.5.0.983 nested JSONL stream events", () => {
+    const stream = [
+      JSON.stringify({ type: "stream_header", data: { session_id: "sess_real_42", model: "gemini-3.5-flash-lite" } }),
+      JSON.stringify({ type: "text_delta", data: "OK" }),
+      JSON.stringify({
+        type: "completed",
+        data: {
+          text: "Removed unused import.",
+          cost: { estimated_usd_micros: 3282 },
+        },
+      }),
+    ].join("\n");
+
+    const parsed = parseTirionJsonlStream(stream);
+    expect(parsed.sessionId).toBe("sess_real_42");
+    expect(parsed.eventsCount).toBe(3);
+    expect(parsed.lastMessage).toBe("Removed unused import.");
+    expect(parsed.estimatedCostUsd).toBeCloseTo(0.003282, 6);
+  });
+
   it("builds safe headless args for tirion --prompt", () => {
     const args = buildTirionArgs(
       {
